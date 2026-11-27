@@ -14,13 +14,37 @@ st.set_page_config(
 DB_PATH = Path(__file__).with_name("ibvap.db")
 
 
+
 def load_alerts():
-    if not DB_PATH.exists():
-        return pd.DataFrame(
-            columns=["id", "object_name", "tracking_id", "event", "timestamp"]
+    conn = sqlite3.connect(DB_PATH)
+
+    cursor = conn.cursor()
+
+    # Create alerts table if it does not exist
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS alerts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            object_name TEXT,
+            tracking_id INTEGER,
+            event TEXT,
+            timestamp TEXT,
+            severity TEXT
+        )
+    """)
+
+    # Check whether severity column exists
+    columns = [
+        row[1] for row in cursor.execute(
+            "PRAGMA table_info(alerts)"
+        ).fetchall()
+    ]
+
+    if "severity" not in columns:
+        cursor.execute(
+            "ALTER TABLE alerts ADD COLUMN severity TEXT"
         )
 
-    conn = sqlite3.connect(DB_PATH)
+    conn.commit()
 
     df = pd.read_sql_query(
         "SELECT * FROM alerts ORDER BY id DESC",
@@ -28,7 +52,9 @@ def load_alerts():
     )
 
     conn.close()
+
     return df
+
 
 
 # Dashboard heading
