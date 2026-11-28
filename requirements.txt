@@ -2,3 +2,6 @@ ultralytics
 opencv-python
 streamlit
 pandas
+streamlit-autorefresh
+supabase
+python-dotenv

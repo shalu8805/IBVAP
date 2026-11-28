@@ -1,7 +1,22 @@
 import streamlit as st
+import json
+import time
+from pathlib import Path
+STATUS_FILE = Path(__file__).with_name("monitoring_status.json")
+from streamlit_autorefresh import st_autorefresh
 import sqlite3
 import pandas as pd
 from pathlib import Path
+import os
+from supabase import create_client
+from dotenv import load_dotenv
+
+
+st_autorefresh(
+    interval=5000,
+    key="ibvap_refresh"
+)
+
 
 # Page configuration
 st.set_page_config(
@@ -13,52 +28,61 @@ st.set_page_config(
 # Database connection
 DB_PATH = Path(__file__).with_name("ibvap.db")
 
+# Supabase Cloud Database Connection
+# Supabase Cloud Database Connection
+load_dotenv()
 
+SUPABASE_URL = st.secrets.get(
+    "SUPABASE_URL",
+    os.getenv("SUPABASE_URL")
+)
+
+SUPABASE_KEY = st.secrets.get(
+    "SUPABASE_KEY",
+    os.getenv("SUPABASE_KEY")
+)
+
+if not SUPABASE_URL or not SUPABASE_KEY:
+    st.error("Supabase credentials are missing!")
+    st.stop()
+
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 def load_alerts():
-    conn = sqlite3.connect(DB_PATH)
-
-    cursor = conn.cursor()
-
-    # Create alerts table if it does not exist
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS alerts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            object_name TEXT,
-            tracking_id INTEGER,
-            event TEXT,
-            timestamp TEXT,
-            severity TEXT
-        )
-    """)
-
-    # Check whether severity column exists
-    columns = [
-        row[1] for row in cursor.execute(
-            "PRAGMA table_info(alerts)"
-        ).fetchall()
-    ]
-
-    if "severity" not in columns:
-        cursor.execute(
-            "ALTER TABLE alerts ADD COLUMN severity TEXT"
+    try:
+        response = (
+            supabase.table("alerts")
+            .select("*")
+            .order("id", desc=True)
+            .execute()
         )
 
-    conn.commit()
+        df = pd.DataFrame(response.data)
 
-    df = pd.read_sql_query(
-        "SELECT * FROM alerts ORDER BY id DESC",
-        conn
-    )
+        return df
 
-    conn.close()
-
-    return df
-
+    except Exception as e:
+        st.error(f"Supabase Data Error: {e}")
+        return pd.DataFrame()
 
 
 # Dashboard heading
 st.title("🛡️ IBVAP")
+# Live Monitoring Status
+st.subheader("📡 Live Monitoring Status")
+
+# Live Monitoring Status
+try:
+    with open(STATUS_FILE, "r") as file:
+        status_data = json.load(file)
+
+    if status_data.get("status") == "RUNNING":
+        st.success("🟢 SYSTEM RUNNING")
+    else:
+        st.error("🔴 SYSTEM STOPPED")
+
+except (FileNotFoundError, json.JSONDecodeError):
+    st.error("🔴 SYSTEM STOPPED")
 st.subheader("Intelligent Border Video Analytics Platform")
 
 st.caption(
@@ -154,14 +178,8 @@ st.caption("IBVAP | AI-Powered Intelligent Surveillance Prototype")
 st.markdown("---")
 st.subheader("📥 Download Alert Report")
 
-conn = sqlite3.connect(DB_PATH)
-
-report_df = pd.read_sql_query(
-    "SELECT * FROM alerts ORDER BY id DESC",
-    conn
-)
-
-conn.close()
+# Generate report from Supabase data
+report_df = load_alerts()
 
 csv_data = report_df.to_csv(index=False).encode("utf-8")
 
