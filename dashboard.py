@@ -29,7 +29,7 @@ st.set_page_config(
 DB_PATH = Path(__file__).with_name("ibvap.db")
 
 # Supabase Cloud Database Connection
-# Supabase Cloud Database Connection
+
 load_dotenv()
 
 # Load credentials from Streamlit Cloud or local .env
@@ -70,17 +70,32 @@ st.title("🛡️ IBVAP")
 st.subheader("📡 Live Monitoring Status")
 
 # Live Monitoring Status
+# Live Monitoring Status - Supabase
+st.subheader("Live Monitoring Status")
+
 try:
-    with open(STATUS_FILE, "r") as file:
-        status_data = json.load(file)
+    response = (
+        supabase.table("monitoring_status")
+        .select("*")
+        .eq("id", 1)
+        .limit(1)
+        .execute()
+    )
 
-    if status_data.get("status") == "RUNNING":
-        st.success("🟢 SYSTEM RUNNING")
+    if response.data:
+        status_data = response.data[0]
+
+        if status_data["status"] == "RUNNING":
+            st.success("🟢 SYSTEM RUNNING")
+        else:
+            st.error("🔴 SYSTEM STOPPED")
+
     else:
-        st.error("🔴 SYSTEM STOPPED")
+        st.warning("Monitoring status not available yet.")
 
-except (FileNotFoundError, json.JSONDecodeError):
-    st.error("🔴 SYSTEM STOPPED")
+except Exception as e:
+    st.error(f"Status Fetch Error: {e}")
+    
 st.subheader("Intelligent Border Video Analytics Platform")
 
 st.caption(
