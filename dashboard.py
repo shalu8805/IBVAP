@@ -183,7 +183,7 @@ try:
 
         cols = st.columns(3)
 
-        for index, filename in enumerate(screenshots[:12]):
+        for index, filename in enumerate(screenshots[:50]):
             image_url = supabase.storage.from_(
                 "ibvap-screenshots"
             ).get_public_url(filename)

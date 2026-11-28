@@ -34,7 +34,13 @@ STATUS_FILE = os.path.join(
 print("MAIN STATUS FILE LOCATION:", STATUS_FILE)
 
 
+last_cloud_status = None
+last_cloud_update = 0
+
 def update_status(status):
+    global last_cloud_status, last_cloud_update
+
+    # Update local status file
     data = {
         "status": status,
         "last_heartbeat": time.time()
@@ -43,8 +49,26 @@ def update_status(status):
     with open(STATUS_FILE, "w") as file:
         json.dump(data, file)
 
-    print(f"STATUS WRITTEN: {status} | FILE: {STATUS_FILE}")
+    print(f"LOCAL STATUS: {status}")
 
+    # Sync status with Supabase
+    current_time = time.time()
+
+    if status != last_cloud_status or current_time - last_cloud_update >= 10:
+        try:
+            supabase.table("monitoring_status").upsert({
+                "id": 1,
+                "status": status,
+                "last_heartbeat": datetime.now().astimezone().isoformat()
+            }, on_conflict="id").execute()
+
+            print(f"CLOUD STATUS UPDATED: {status}")
+
+            last_cloud_status = status
+            last_cloud_update = current_time
+
+        except Exception as e:
+            print("STATUS SYNC ERROR:", e)
 
 model = YOLO("yolov8n.pt")
 print("\n===== IBVAP VIDEO SOURCE =====")
@@ -227,6 +251,23 @@ try:
                     )
                     cv2.imwrite(filename, annotated_frame)
                     print(f"Alert Screenshot Saved: {filename}")
+# Upload screenshot to Supabase Storage
+                    
+                    try:
+                        with open(filename, "rb") as image_file:
+                            supabase.storage.from_("ibvap-screenshots").upload(
+                                path=os.path.basename(filename),
+                                file=image_file,
+                                file_options={
+                                    "content-type": "image/jpeg",
+                                    "upsert": "true"
+                                }
+                            )
+
+                        print("Screenshot uploaded to Supabase Storage!")
+
+                    except Exception as e:
+                        print("Screenshot Upload Error:", e)
 
         cv2.imshow("IBVAP - Restricted Zone Monitoring", annotated_frame)
 
