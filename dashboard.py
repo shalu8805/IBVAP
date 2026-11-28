@@ -95,7 +95,7 @@ try:
 
 except Exception as e:
     st.error(f"Status Fetch Error: {e}")
-    
+
 st.subheader("Intelligent Border Video Analytics Platform")
 
 st.caption(
@@ -164,28 +164,43 @@ st.markdown("---")
 st.markdown("---")
 st.subheader("📸 Alert Evidence Gallery")
 
-OUTPUT_DIR = Path(__file__).parent / "outputs"
+# Supabase Cloud Evidence Gallery
 
-screenshots = sorted(
-    OUTPUT_DIR.glob("alert_*.jpg"),
-    key=lambda x: x.stat().st_mtime,
-    reverse=True
-)
+try:
+    files = supabase.storage.from_("ibvap-screenshots").list()
 
-if screenshots:
-    st.write(f"Total Evidence Images: {len(screenshots)}")
+    screenshots = sorted(
+        [
+            file["name"]
+            for file in files
+            if file["name"].lower().endswith(".jpg")
+        ],
+        reverse=True
+    )
 
-    cols = st.columns(3)
+    if screenshots:
+        st.write(f"Total Evidence Images: {len(screenshots)}")
 
-    for index, screenshot in enumerate(screenshots[:12]):
-        with cols[index % 3]:
-            st.image(
-                str(screenshot),
-                caption=screenshot.name,
-                use_container_width=True
-            )
-else:
-    st.info("No alert screenshots available yet.")
+        cols = st.columns(3)
+
+        for index, filename in enumerate(screenshots[:12]):
+            image_url = supabase.storage.from_(
+                "ibvap-screenshots"
+            ).get_public_url(filename)
+
+            with cols[index % 3]:
+                st.image(
+                    image_url,
+                    caption=filename,
+                    use_container_width=True
+                )
+
+    else:
+        st.info("No alert screenshots available yet.")
+
+except Exception as e:
+    st.error(f"Evidence Gallery Error: {e}")
+
 st.caption("IBVAP | AI-Powered Intelligent Surveillance Prototype")
 
 st.markdown("---")
