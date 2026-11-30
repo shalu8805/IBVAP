@@ -12,8 +12,9 @@ from supabase import create_client
 from dotenv import load_dotenv
 
 
+# Auto-refresh temporarily disabled for testing
 st_autorefresh(
-    interval=5000,
+    interval=30000,
     key="ibvap_refresh"
 )
 
@@ -66,10 +67,8 @@ def load_alerts():
 
 # Dashboard heading
 st.title("🛡️ IBVAP")
-# Live Monitoring Status
-st.subheader("📡 Live Monitoring Status")
 
-# Live Monitoring Status
+
 # Live Monitoring Status - Supabase
 st.subheader("Live Monitoring Status")
 
@@ -164,36 +163,110 @@ st.markdown("---")
 st.markdown("---")
 st.subheader("📸 Alert Evidence Gallery")
 
-# Supabase Cloud Evidence Gallery
+
+# Supabase Cloud Evidence Gallery with Pagination
 
 try:
-    files = supabase.storage.from_("ibvap-screenshots").list()
+    bucket = supabase.storage.from_("ibvap-screenshots")
+
+    all_files = []
+    limit = 500
+    offset = 0
+
+    while True:
+        batch = bucket.list(
+            path="",
+            options={
+                "limit": limit,
+                "offset": offset
+            }
+        )
+
+        if not batch:
+            break
+
+        all_files.extend(batch)
+
+        if len(batch) < limit:
+            break
+
+        offset += limit
 
     screenshots = sorted(
         [
             file["name"]
-            for file in files
-            if file["name"].lower().endswith(".jpg")
+            for file in all_files
+            if file["name"].lower().endswith(
+                (".jpg", ".jpeg", ".png")
+            )
         ],
         reverse=True
     )
 
     if screenshots:
-        st.write(f"Total Evidence Images: {len(screenshots)}")
 
-        cols = st.columns(3)
+        # Video-wise Evidence Filter
+        video_options = ["All Videos"] + sorted(set(
+            filename.split("_alert_")[0]
+            for filename in screenshots
+            if "_alert_" in filename
+        ))
 
-        for index, filename in enumerate(screenshots[:50]):
-            image_url = supabase.storage.from_(
-                "ibvap-screenshots"
-            ).get_public_url(filename)
+        selected_video = st.selectbox(
+            "🎥 Filter Evidence by Video",
+            video_options
+        )
 
-            with cols[index % 3]:
-                st.image(
-                    image_url,
-                    caption=filename,
-                    use_container_width=True
-                )
+        if selected_video != "All Videos":
+            screenshots = [
+                filename for filename in screenshots
+                if filename.startswith(selected_video + "_alert_")
+            ]
+
+        if screenshots:
+
+            st.write(f"Total Evidence Images: {len(screenshots)}")
+
+            images_per_page = 500
+
+            total_pages = (
+                (len(screenshots) - 1) // images_per_page
+            ) + 1
+
+            page = st.number_input(
+                "Gallery Page",
+                min_value=1,
+                max_value=total_pages,
+                value=1,
+                step=1
+            )
+
+            start = (page - 1) * images_per_page
+            end = start + images_per_page
+
+            page_images = screenshots[start:end]
+
+            st.write(
+                f"Showing {start + 1}–"
+                f"{min(end, len(screenshots))} "
+                f"of {len(screenshots)} images"
+            )
+
+            cols = st.columns(3)
+
+            for index, filename in enumerate(page_images):
+
+                image_url = bucket.get_public_url(filename)
+
+                with cols[index % 3]:
+                    st.image(
+                        image_url,
+                        caption=filename,
+                        use_container_width=True
+                    )
+
+        else:
+            st.info("No evidence images found for this video.")
 
     else:
         st.info("No alert screenshots available yet.")
